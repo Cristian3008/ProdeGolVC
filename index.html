@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ProdeGolVC — Pronósticos Deportivos</title>
+
+  <!-- PWA: Android & Desktop -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+
+  <!-- PWA: iOS (iPhone / iPad) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ProdeGolVC" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { background-color: #0b1120; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    .glass { background: rgba(30, 41, 59, 0.75); backdrop-filter: blur(10px); border: 1px solid rgba(148, 163, 184, 0.15); }
+  </style>
+</head>
+<body class="min-h-screen pb-20">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-40 glass border-b border-slate-800">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">⚽</span>
+        <div>
+          <h1 class="font-extrabold text-lg tracking-tight text-emerald-400 leading-none">ProdeGolVC</h1>
+          <p class="text-[11px] text-slate-400">Torneo Oficial</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="installAppBtn" onclick="triggerInstall()" class="hidden px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1">
+          📲 <span class="hidden sm:inline">Instalar</span>
+        </button>
+
+        <button onclick="openConfigModal()" title="Configurar Supabase"
+          class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center gap-1 border border-slate-700">
+          ⚙️ <span class="hidden sm:inline">Supabase</span>
+        </button>
+
+        <div id="authHeaderArea">
+          <button onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+            Ingresar
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- BANNER DE ESTADO -->
+  <div id="configBanner" class="hidden bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-center text-xs text-amber-300">
+    Falta pegar tu <b>SUPABASE_ANON_KEY</b>. <button onclick="openConfigModal()" class="underline font-bold">Tocá acá para configurarla</button>
+  </div>
+
+  <!-- SPONSORS -->
+  <section id="sponsorsBar" class="max-w-3xl mx-auto px-4 pt-4 hidden">
+    <p class="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5 font-semibold">Sponsors Oficiales</p>
+    <div id="sponsorsList" class="flex gap-3 overflow-x-auto pb-2"></div>
+  </section>
+
+  <!-- NAV TABS -->
+  <nav class="max-w-3xl mx-auto px-4 pt-4">
+    <div class="grid grid-cols-3 sm:flex gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+      <button onclick="switchTab('prode')" id="tab-prode" class="tab-btn py-2 px-3 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950">⚽ Prode</button>
+      <button onclick="switchTab('tabla')" id="tab-tabla" class="tab-btn py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-white">🏆 Tabla</button>
+      <button onclick="switchTab('reglas')" id="tab-reglas" class="tab-btn py-2 px-3 rounded-lg text-xs font-bold text-slate-400 hover:text-white">📋 Reglas</button>
+      <button onclick="switchTab('admin')" id="tab-admin" class="tab-btn hidden py-2 px-3 rounded-lg text-xs font-bold text-amber-400 hover:text-amber-300 col-span-3 sm:col-span-1">🛠️ Admin</button>
+    </div>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- TAB: PRODE -->
+    <section id="view-prode" class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <select id="matchdaySelect" onchange="loadMatches()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white flex-1">
+          <option value="">Cargando fechas...</option>
+        </select>
+        <button onclick="loadAllData()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">🔄</button>
+      </div>
+
+      <div id="matchesList" class="space-y-3">
+        <div class="glass rounded-xl p-6 text-center text-slate-400 text-sm">Cargando partidos...</div>
+      </div>
+    </section>
+
+    <!-- TAB: TABLA -->
+    <section id="view-tabla" class="hidden space-y-4">
+      <div id="podium" class="grid grid-cols-3 gap-2"></div>
+      <div class="glass rounded-xl overflow-hidden">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead class="bg-slate-800/80 text-slate-400 uppercase text-[11px]">
+            <tr>
+              <th class="py-2.5 px-3">#</th>
+              <th class="py-2.5 px-3">Jugador</th>
+              <th class="py-2.5 px-2 text-center">Exactos</th>
+              <th class="py-2.5 px-2 text-center">Aciertos</th>
+              <th class="py-2.5 px-3 text-right">Pts</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: REGLAS -->
+    <section id="view-reglas" class="hidden glass rounded-xl p-5 space-y-3 text-sm text-slate-300">
+      <h2 class="text-base font-bold text-emerald-400">Reglamento Oficial — ProdeGolVC</h2>
+      <ul class="list-disc pl-5 space-y-2">
+        <li><b>Resultado exacto:</b> <span class="text-emerald-400 font-bold">3 puntos</span> (acertar los goles exactos de ambos equipos).</li>
+        <li><b>Ganador o empate:</b> <span class="text-sky-400 font-bold">1 punto</span> (acertar quién gana o que empatan, sin acertar el marcador exacto).</li>
+        <li><b>Sin acierto:</b> 0 puntos.</li>
+        <li><b>Horario de cierre:</b> Los pronósticos se bloquean automáticamente <b>10 minutos antes</b> del inicio de cada partido.</li>
+        <li><b>Desempate:</b> En caso de igualdad de puntos, define quien tenga mayor cantidad de resultados exactos.</li>
+      </ul>
+    </section>
+
+    <!-- TAB: ADMIN -->
+    <section id="view-admin" class="hidden space-y-5">
+      <div class="glass rounded-xl p-4 space-y-3">
+        <h3 class="font-bold text-amber-400 text-sm">1. Crear nueva fecha</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="admMdName" placeholder="Ej: Fecha 1" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <input id="admMdSeason" placeholder="Ej: Apertura 2027" value="2027" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <button onclick="adminCreateMatchday()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg px-3 py-2 text-xs">Crear Fecha</button>
+        </div>
+      </div>
+
+      <div class="glass rounded-xl p-4 space-y-3">
+        <h3 class="font-bold text-amber-400 text-sm">2. Agregar partido a la fecha seleccionada</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="admHome" placeholder="Equipo Local (ej: River)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <input id="admAway" placeholder="Equipo Visitante (ej: Boca)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <input id="admKickoff" type="datetime-local" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <button onclick="adminCreateMatch()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg px-3 py-2 text-xs">Agregar Partido</button>
+        </div>
+      </div>
+
+      <div class="glass rounded-xl p-4 space-y-3">
+        <h3 class="font-bold text-amber-400 text-sm">3. Cargar resultados reales (calcula puntos al pasar a Finalizado)</h3>
+        <div id="adminMatchesList" class="space-y-2"></div>
+      </div>
+
+      <div class="glass rounded-xl p-4 space-y-3">
+        <h3 class="font-bold text-amber-400 text-sm">4. Agregar Sponsor</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="admSpName" placeholder="Nombre del comercio" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <input id="admSpImg" placeholder="URL de imagen / logo" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+          <input id="admSpUrl" placeholder="Link (Instagram / WhatsApp)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
+        </div>
+        <button onclick="adminCreateSponsor()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-lg px-4 py-2 text-xs">Guardar Sponsor</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: CONFIG SUPABASE -->
+  <div id="configModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-5 space-y-4">
+      <h2 class="font-bold text-base text-emerald-400">Conexión a Supabase</h2>
+      <div class="space-y-2">
+        <label class="block text-xs text-slate-400">SUPABASE_URL (ya precargada)</label>
+        <input id="cfgUrl" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div class="space-y-2">
+        <label class="block text-xs text-slate-400">SUPABASE_ANON_KEY (clave pública)</label>
+        <input id="cfgKey" placeholder="Pegá acá tu anon / publishable key" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfigModal()" class="px-3 py-2 rounded-lg bg-slate-800 text-xs">Cancelar</button>
+        <button onclick="saveConfig()" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">Guardar y Conectar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AUTH -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 id="authTitle" class="font-bold text-base text-emerald-400">Iniciar Sesión</h2>
+        <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <div id="authUsernameWrap" class="hidden space-y-1">
+        <label class="text-xs text-slate-400">Tu Apodo (visible en la tabla)</label>
+        <input id="authUsername" placeholder="Ej: Cristian" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="space-y-1">
+        <label class="text-xs text-slate-400">Email</label>
+        <input id="authEmail" type="email" placeholder="tu@mail.com" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="space-y-1">
+        <label class="text-xs text-slate-400">Contraseña</label>
+        <input id="authPass" type="password" placeholder="Mínimo 6 caracteres" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <p id="authError" class="text-xs text-rose-400 hidden"></p>
+      <button onclick="submitAuth()" id="authSubmitBtn" class="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">Entrar</button>
+      <p class="text-center text-xs text-slate-400">
+        <span id="authToggleText">¿No tenés cuenta?</span>
+        <button onclick="toggleAuthMode()" id="authToggleBtn" class="text-emerald-400 font-bold underline ml-1">Registrate</button>
+      </p>
+    </div>
+  </div>
+
+  <!-- MODAL: INSTALAR EN iOS -->
+  <div id="iosInstallModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-sm w-full p-5 space-y-3 text-sm">
+      <div class="flex justify-between items-center">
+        <h2 class="font-bold text-emerald-400">Instalar ProdeGolVC en iPhone / iPad</h2>
+        <button onclick="document.getElementById('iosInstallModal').classList.add('hidden')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <ol class="list-decimal pl-5 space-y-2 text-slate-300 text-xs">
+        <li>Abrí esta página en <b>Safari</b>.</li>
+        <li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba, abajo en el centro).</li>
+        <li>Elegí <b>"Agregar a inicio"</b> y confirmá.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-800 border border-emerald-500/40 text-white px-4 py-2 rounded-full text-xs font-semibold shadow-xl"></div>
+
+<script>
+  // ==========================================
+  // PWA: REGISTRO DE SERVICE WORKER Y BOTÓN DE INSTALACIÓN
+  // ==========================================
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch((err) => console.log("SW error:", err));
+    });
+  }
+
+  let deferredPrompt = null;
+  const installBtn = document.getElementById("installAppBtn");
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+
+  if (isIos && !isStandalone) {
+    installBtn.classList.remove("hidden");
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.classList.remove("hidden");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    installBtn.classList.add("hidden");
+    deferredPrompt = null;
+    showToast("✅ ¡ProdeGolVC instalada!");
+  });
+
+  async function triggerInstall() {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === "accepted") installBtn.classList.add("hidden");
+      deferredPrompt = null;
+    } else if (isIos) {
+      document.getElementById("iosInstallModal").classList.remove("hidden");
+    } else {
+      showToast("Abrí el menú del navegador y tocá 'Instalar aplicación'");
+    }
+  }
+
+  // ==========================================
+  // CONFIGURACIÓN FIJA (Pegá tu ANON_KEY acá antes de subir a GitHub Pages)
+  // ==========================================
+  const DEFAULT_SUPABASE_URL = "https://alhqokingyouxvgzsulf.supabase.co";
+  const DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFsaHFva2luZ3lvdXh2Z3pzdWxmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2NzEwMjcsImV4cCI6MjExNDI0NzAyN30.Zw1dp3RAeDZov_MWOSCN8Eg4pnQpIIwq1GrbCRYKpSc"; // <-- Pegá tu clave entre comillas
+
+  let sb = null;
+  let currentUser = null;
+  let currentProfile = null;
+  let matchdays = [];
+  let matches = [];
+  let userPredictions = {};
+  let isSignUp = false;
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.remove("hidden");
+    setTimeout(() => t.classList.add("hidden"), 2800);
+  }
+
+  function getCredentials() {
+    const url = (localStorage.getItem("pg_sb_url") || DEFAULT_SUPABASE_URL).trim().replace(/\/$/, "");
+    const key = (localStorage.getItem("pg_sb_key") || DEFAULT_SUPABASE_ANON_KEY).trim();
+    return { url, key };
+  }
+
+  async function initSupabase() {
+    const { url, key } = getCredentials();
+    if (!url || !key) {
+      document.getElementById("configBanner").classList.remove("hidden");
+      document.getElementById("matchesList").innerHTML =
+        '<div class="glass rounded-xl p-6 text-center text-amber-300 text-sm">Tocá <b>⚙️ Supabase</b> arriba a la derecha y pegá tu <b>SUPABASE_ANON_KEY</b> para conectar.</div>';
+      return;
+    }
+    document.getElementById("configBanner").classList.add("hidden");
+    sb = window.supabase.createClient(url, key);
+
+    const { data: { session } } = await sb.auth.getSession();
+    await handleSession(session);
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      handleSession(session);
+    });
+
+    await loadAllData();
+  }
+
+  async function handleSession(session) {
+    currentUser = session?.user || null;
+    currentProfile = null;
+
+    if (currentUser) {
+      const { data } = await sb.from("profiles").select("*").eq("id", currentUser.id).maybeSingle();
+      currentProfile = data;
+      document.getElementById("authHeaderArea").innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-200">${currentProfile?.username || currentUser.email.split("@")[0]}</span>
+          ${currentProfile?.is_admin ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-300 font-bold">ADMIN</span>' : ''}
+          <button onclick="logout()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Salir</button>
+        </div>`;
+      document.getElementById("tab-admin").classList.toggle("hidden", !currentProfile?.is_admin);
+    } else {
+      document.getElementById("authHeaderArea").innerHTML = `
+        <button onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Ingresar</button>`;
+      document.getElementById("tab-admin").classList.add("hidden");
+    }
+    if (sb) await loadMatches();
+  }
+
+  async function loadAllData() {
+    if (!sb) return;
+    await Promise.all([loadMatchdays(), loadLeaderboard(), loadSponsors()]);
+  }
+
+  async function loadMatchdays() {
+    const { data } = await sb.from("matchdays").select("*").order("id", { ascending: false });
+    matchdays = data || [];
+    const sel = document.getElementById("matchdaySelect");
+    if (!matchdays.length) {
+      sel.innerHTML = '<option value="">Sin fechas cargadas todavía</option>';
+      document.getElementById("matchesList").innerHTML = '<div class="glass rounded-xl p-6 text-center text-slate-400 text-sm">Todavía no hay fechas cargadas. Si sos Admin, creá la primera desde la pestaña 🛠️ Admin.</div>';
+      return;
+    }
+    sel.innerHTML = matchdays.map(m => `<option value="${m.id}">${m.name} (${m.season})</option>`).join("");
+    await loadMatches();
+  }
+
+  async function loadMatches() {
+    if (!sb) return;
+    const mdId = document.getElementById("matchdaySelect").value;
+    if (!mdId) return;
+
+    const { data: mData } = await sb.from("matches").select("*").eq("matchday_id", mdId).order("kickoff_at", { ascending: true });
+    matches = mData || [];
+
+    userPredictions = {};
+    if (currentUser && matches.length) {
+      const { data: pData } = await sb.from("predictions").select("*").eq("user_id", currentUser.id).in("match_id", matches.map(m => m.id));
+      (pData || []).forEach(p => { userPredictions[p.match_id] = p; });
+    }
+
+    renderMatches();
+    renderAdminMatches();
+  }
+
+  function renderMatches() {
+    const container = document.getElementById("matchesList");
+    if (!matches.length) {
+      container.innerHTML = '<div class="glass rounded-xl p-6 text-center text-slate-400 text-sm">No hay partidos en esta fecha.</div>';
+      return;
+    }
+
+    const now = Date.now();
+    container.innerHTML = matches.map(m => {
+      const kickoff = new Date(m.kickoff_at);
+      const locked = (kickoff.getTime() - now) <= 10 * 60 * 1000 || m.status !== "scheduled";
+      const pred = userPredictions[m.id];
+      const ph = pred ? pred.pred_home : 0;
+      const pa = pred ? pred.pred_away : 0;
+
+      let badge = `<span class="text-[11px] text-slate-400">${kickoff.toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit" })} ${kickoff.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</span>`;
+      if (m.status === "finished") badge = `<span class="px-2 py-0.5 rounded bg-slate-700 text-[11px] font-bold">FINAL: ${m.home_score} - ${m.away_score}</span>`;
+      else if (locked) badge = `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[11px] font-bold">CERRADO</span>`;
+
+      let ptsBadge = "";
+      if (m.status === "finished" && pred) {
+        const cls = pred.points_earned === 3 ? "bg-emerald-500/20 text-emerald-300" : pred.points_earned === 1 ? "bg-sky-500/20 text-sky-300" : "bg-slate-800 text-slate-400";
+        ptsBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold ${cls}">+${pred.points_earned} pts</span>`;
+      }
+
+      return `
+        <div class="glass rounded-xl p-4 space-y-3">
+          <div class="flex justify-between items-center">${badge}${ptsBadge}</div>
+          <div class="grid grid-cols-3 items-center gap-2 text-center">
+            <div class="font-bold text-sm truncate">${m.home_team}</div>
+            <div class="flex items-center justify-center gap-2">
+              <input id="ph-${m.id}" type="number" min="0" value="${ph}" ${locked ? "disabled" : ""} class="w-12 text-center bg-slate-900 border border-slate-700 rounded-lg py-1.5 font-extrabold text-base disabled:opacity-50" />
+              <span class="text-slate-500 font-bold">-</span>
+              <input id="pa-${m.id}" type="number" min="0" value="${pa}" ${locked ? "disabled" : ""} class="w-12 text-center bg-slate-900 border border-slate-700 rounded-lg py-1.5 font-extrabold text-base disabled:opacity-50" />
+            </div>
+            <div class="font-bold text-sm truncate">${m.away_team}</div>
+          </div>
+          ${!locked ? `
+            <div class="flex justify-end">
+              <button onclick="savePrediction(${m.id})" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+                ${pred ? "Actualizar pronóstico" : "Guardar pronóstico"}
+              </button>
+            </div>` : ""}
+        </div>`;
+    }).join("");
+  }
+
+  async function savePrediction(matchId) {
+    if (!currentUser) return openAuthModal();
+    const pred_home = parseInt(document.getElementById(`ph-${matchId}`).value, 10);
+    const pred_away = parseInt(document.getElementById(`pa-${matchId}`).value, 10);
+    if (isNaN(pred_home) || isNaN(pred_away) || pred_home < 0 || pred_away < 0) return showToast("Ingresá goles válidos");
+
+    const { error } = await sb.from("predictions").upsert(
+      { user_id: currentUser.id, match_id: matchId, pred_home, pred_away, updated_at: new Date().toISOString() },
+      { onConflict: "user_id,match_id" }
+    );
+    if (error) return showToast("Error: " + error.message);
+    showToast("✅ Pronóstico guardado");
+    await loadMatches();
+  }
+
+  async function loadLeaderboard() {
+    const { data } = await sb.from("leaderboard").select("*");
+    const rows = data || [];
+    const podium = document.getElementById("podium");
+    const medals = ["🥇", "🥈", "🥉"];
+    podium.innerHTML = rows.slice(0, 3).map((r, i) => `
+      <div class="glass rounded-xl p-3 text-center">
+        <div class="text-xl">${medals[i]}</div>
+        <div class="font-bold text-xs truncate mt-1">${r.username}</div>
+        <div class="text-emerald-400 font-extrabold text-lg">${r.total_points} <span class="text-[10px] font-normal text-slate-400">pts</span></div>
+      </div>`).join("");
+
+    document.getElementById("leaderboardBody").innerHTML = rows.length
+      ? rows.map((r, i) => `
+        <tr class="${currentUser && r.user_id === currentUser.id ? "bg-emerald-500/10" : ""}">
+          <td class="py-2.5 px-3 font-bold text-slate-400">${i + 1}</td>
+          <td class="py-2.5 px-3 font-bold">${r.username}</td>
+          <td class="py-2.5 px-2 text-center text-emerald-400">${r.exact_hits}</td>
+          <td class="py-2.5 px-2 text-center text-sky-400">${r.result_hits}</td>
+          <td class="py-2.5 px-3 text-right font-extrabold text-white">${r.total_points}</td>
+        </tr>`).join("")
+      : '<tr><td colspan="5" class="py-6 text-center text-slate-400">Todavía no hay jugadores en la tabla.</td></tr>';
+  }
+
+  async function loadSponsors() {
+    const { data } = await sb.from("sponsors").select("*").eq("is_active", true).order("display_order");
+    if (!data || !data.length) return;
+    document.getElementById("sponsorsBar").classList.remove("hidden");
+    document.getElementById("sponsorsList").innerHTML = data.map(s => `
+      <a href="${s.target_url || "#"}" target="_blank" class="shrink-0 glass rounded-lg px-3 py-2 flex items-center gap-2 hover:border-emerald-500/50">
+        ${s.image_url ? `<img src="${s.image_url}" class="h-6 w-6 object-contain rounded" />` : "🏪"}
+        <span class="text-xs font-semibold">${s.name}</span>
+      </a>`).join("");
+  }
+
+  // ADMIN FUNCTIONS
+  function renderAdminMatches() {
+    const box = document.getElementById("adminMatchesList");
+    if (!box) return;
+    box.innerHTML = matches.map(m => `
+      <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-bold">${m.home_team} vs ${m.away_team}</span>
+        <div class="flex items-center gap-1.5">
+          <input id="adm-hs-${m.id}" type="number" min="0" value="${m.home_score ?? ""}" placeholder="L" class="w-11 text-center bg-slate-800 border border-slate-700 rounded py-1" />
+          <span>-</span>
+          <input id="adm-as-${m.id}" type="number" min="0" value="${m.away_score ?? ""}" placeholder="V" class="w-11 text-center bg-slate-800 border border-slate-700 rounded py-1" />
+          <select id="adm-st-${m.id}" class="bg-slate-800 border border-slate-700 rounded py-1 px-1.5">
+            <option value="scheduled" ${m.status === "scheduled" ? "selected" : ""}>Abierto</option>
+            <option value="live" ${m.status === "live" ? "selected" : ""}>En vivo</option>
+            <option value="finished" ${m.status === "finished" ? "selected" : ""}>Finalizado</option>
+          </select>
+          <button onclick="adminUpdateMatch(${m.id})" class="px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold">Guardar</button>
+        </div>
+      </div>`).join("");
+  }
+
+  async function adminCreateMatchday() {
+    const name = document.getElementById("admMdName").value.trim();
+    const season = document.getElementById("admMdSeason").value.trim() || "2027";
+    if (!name) return showToast("Poné un nombre de fecha");
+    const { error } = await sb.from("matchdays").insert({ name, season });
+    if (error) return showToast("Error: " + error.message);
+    document.getElementById("admMdName").value = "";
+    showToast("✅ Fecha creada");
+    await loadMatchdays();
+  }
+
+  async function adminCreateMatch() {
+    const matchday_id = parseInt(document.getElementById("matchdaySelect").value, 10);
+    const home_team = document.getElementById("admHome").value.trim();
+    const away_team = document.getElementById("admAway").value.trim();
+    const kickoffVal = document.getElementById("admKickoff").value;
+    if (!matchday_id || !home_team || !away_team || !kickoffVal) return showToast("Completá todos los campos");
+    const { error } = await sb.from("matches").insert({ matchday_id, home_team, away_team, kickoff_at: new Date(kickoffVal).toISOString() });
+    if (error) return showToast("Error: " + error.message);
+    document.getElementById("admHome").value = "";
+    document.getElementById("admAway").value = "";
+    showToast("✅ Partido agregado");
+    await loadMatches();
+  }
+
+  async function adminUpdateMatch(id) {
+    const hs = document.getElementById(`adm-hs-${id}`).value;
+    const as = document.getElementById(`adm-as-${id}`).value;
+    const status = document.getElementById(`adm-st-${id}`).value;
+    const { error } = await sb.from("matches").update({
+      home_score: hs === "" ? null : parseInt(hs, 10),
+      away_score: as === "" ? null : parseInt(as, 10),
+      status
+    }).eq("id", id);
+    if (error) return showToast("Error: " + error.message);
+    showToast("✅ Resultado actualizado y puntos recalculados");
+    await loadAllData();
+  }
+
+  async function adminCreateSponsor() {
+    const name = document.getElementById("admSpName").value.trim();
+    const image_url = document.getElementById("admSpImg").value.trim();
+    const target_url = document.getElementById("admSpUrl").value.trim();
+    if (!name) return showToast("Poné el nombre del sponsor");
+    const { error } = await sb.from("sponsors").insert({ name, image_url: image_url || "", target_url });
+    if (error) return showToast("Error: " + error.message);
+    document.getElementById("admSpName").value = "";
+    showToast("✅ Sponsor guardado");
+    await loadSponsors();
+  }
+
+  // AUTH MODAL
+  function openAuthModal() { document.getElementById("authModal").classList.remove("hidden"); }
+  function closeAuthModal() { document.getElementById("authModal").classList.add("hidden"); }
+  function toggleAuthMode() {
+    isSignUp = !isSignUp;
+    document.getElementById("authTitle").textContent = isSignUp ? "Crear Cuenta" : "Iniciar Sesión";
+    document.getElementById("authSubmitBtn").textContent = isSignUp ? "Registrarme" : "Entrar";
+    document.getElementById("authUsernameWrap").classList.toggle("hidden", !isSignUp);
+    document.getElementById("authToggleText").textContent = isSignUp ? "¿Ya tenés cuenta?" : "¿No tenés cuenta?";
+    document.getElementById("authToggleBtn").textContent = isSignUp ? "Iniciar sesión" : "Registrate";
+    document.getElementById("authError").classList.add("hidden");
+  }
+
+  async function submitAuth() {
+    if (!sb) return showToast("Primero configurá Supabase");
+    const email = document.getElementById("authEmail").value.trim();
+    const password = document.getElementById("authPass").value;
+    const username = document.getElementById("authUsername").value.trim();
+    const errEl = document.getElementById("authError");
+    errEl.classList.add("hidden");
+
+    if (isSignUp) {
+      if (!username) { errEl.textContent = "Ingresá tu apodo."; errEl.classList.remove("hidden"); return; }
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) { errEl.textContent = error.message; errEl.classList.remove("hidden"); return; }
+      if (data.user) {
+        await sb.from("profiles").insert({ id: data.user.id, username });
+      }
+      showToast("✅ ¡Cuenta creada!");
+      closeAuthModal();
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) { errEl.textContent = error.message; errEl.classList.remove("hidden"); return; }
+      showToast("✅ ¡Bienvenido!");
+      closeAuthModal();
+    }
+  }
+
+  async function logout() {
+    await sb.auth.signOut();
+    showToast("Sesión cerrada");
+  }
+
+  // CONFIG MODAL
+  function openConfigModal() {
+    const { url, key } = getCredentials();
+    document.getElementById("cfgUrl").value = url;
+    document.getElementById("cfgKey").value = key;
+    document.getElementById("configModal").classList.remove("hidden");
+  }
+  function closeConfigModal() { document.getElementById("configModal").classList.add("hidden"); }
+  function saveConfig() {
+    localStorage.setItem("pg_sb_url", document.getElementById("cfgUrl").value.trim());
+    localStorage.setItem("pg_sb_key", document.getElementById("cfgKey").value.trim());
+    closeConfigModal();
+    initSupabase();
+  }
+
+  // TABS
+  function switchTab(tab) {
+    ["prode", "tabla", "reglas", "admin"].forEach(t => {
+      document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+      const btn = document.getElementById(`tab-${t}`);
+      if (t === tab) {
+        btn.classList.add("bg-emerald-500", "text-slate-950");
+        btn.classList.remove("text-slate-400");
+      } else {
+        btn.classList.remove("bg-emerald-500", "text-slate-950");
+        btn.classList.add("text-slate-400");
+      }
+    });
+    if (tab === "tabla") loadLeaderboard();
+  }
+
+  initSupabase();
+</script>
+</body>
+</html>
