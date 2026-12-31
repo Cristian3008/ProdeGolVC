@@ -40,7 +40,7 @@
           📲 <span class="hidden sm:inline">Instalar</span>
         </button>
 
-        <button onclick="openConfigModal()" title="Configurar Supabase"
+        <button id="supabaseConfigBtn" onclick="openConfigModal()" title="Configurar Supabase"
           class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs flex items-center gap-1 border border-slate-700">
           ⚙️ <span class="hidden sm:inline">Supabase</span>
         </button>
@@ -275,7 +275,7 @@
   // CONFIGURACIÓN FIJA (Pegá tu ANON_KEY acá antes de subir a GitHub Pages)
   // ==========================================
   const DEFAULT_SUPABASE_URL = "https://alhqokingyouxvgzsulf.supabase.co";
-  const DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFsaHFva2luZ3lvdXh2Z3pzdWxmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2NzEwMjcsImV4cCI6MjExNDI0NzAyN30.Zw1dp3RAeDZov_MWOSCN8Eg4pnQpIIwq1GrbCRYKpSc"; // <-- Pegá tu clave entre comillas
+  const DEFAULT_SUPABASE_ANON_KEY = ""; // <-- Pegá tu clave entre comillas
 
   let sb = null;
   let currentUser = null;
@@ -299,6 +299,12 @@
   }
 
   async function initSupabase() {
+    // Ocultar botón ⚙️ Supabase si la clave ya está fija en el código
+    const cfgBtn = document.getElementById("supabaseConfigBtn");
+    if (cfgBtn) {
+      cfgBtn.classList.toggle("hidden", DEFAULT_SUPABASE_ANON_KEY.trim().length > 0);
+    }
+
     const { url, key } = getCredentials();
     if (!url || !key) {
       document.getElementById("configBanner").classList.remove("hidden");
