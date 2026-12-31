@@ -42,6 +42,23 @@ jobs:
             return `${y}${m}${d}`;
           }
 
+          function buildSafeRanges(startDate, endDate, maxDays = 14) {
+            const ranges = [];
+            let cur = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()));
+            const end = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate()));
+
+            while (cur <= end) {
+              let chunkEnd = new Date(cur.getTime() + (maxDays - 1) * 86400000);
+              if (chunkEnd > end) chunkEnd = end;
+              if (chunkEnd.getUTCFullYear() !== cur.getUTCFullYear()) {
+                chunkEnd = new Date(Date.UTC(cur.getUTCFullYear(), 11, 31));
+              }
+              ranges.push(`${formatDateYYYYMMDD(cur)}-${formatDateYYYYMMDD(chunkEnd)}`);
+              cur = new Date(chunkEnd.getTime() + 86400000);
+            }
+            return ranges;
+          }
+
           function mapStatus(espnStatus) {
             const state = espnStatus?.type?.state;
             const name = espnStatus?.type?.name || "";
@@ -74,20 +91,34 @@ jobs:
 
           async function run() {
             const now = new Date();
-            const from = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
-            const to = new Date(now.getTime() + 45 * 24 * 60 * 60 * 1000);
-            const range = `${formatDateYYYYMMDD(from)}-${formatDateYYYYMMDD(to)}`;
+            const from = new Date(now.getTime() - 3 * 86400000);
+            const to = new Date(now.getTime() + 45 * 86400000);
+            const ranges = buildSafeRanges(from, to, 14);
 
-            const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/arg.1/scoreboard?dates=${range}`;
-            console.log(`Consultando ESPN (${range})...`);
+            const eventsMap = new Map();
 
-            const resp = await fetch(url);
-            if (!resp.ok) throw new Error(`Error al consultar ESPN: HTTP ${resp.status}`);
+            for (const range of ranges) {
+              const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/arg.1/scoreboard?dates=${range}`;
+              console.log(`Consultando ESPN (${range})...`);
+              const resp = await fetch(url, {
+                headers: { "User-Agent": "Mozilla/5.0" },
+              });
+              if (!resp.ok) {
+                console.log(`Aviso: rango ${range} devolvió HTTP ${resp.status}, continuando...`);
+                continue;
+              }
+              const data = await resp.json();
+              for (const ev of data.events || []) {
+                eventsMap.set(ev.id, ev);
+              }
+            }
 
-            const data = await resp.json();
-            const events = data.events || [];
-            console.log(`Partidos encontrados: ${events.length}`);
-            if (!events.length) return;
+            const events = Array.from(eventsMap.values());
+            console.log(`Total de partidos encontrados: ${events.length}`);
+            if (!events.length) {
+              console.log("ESPN todavía no publicó partidos en estas fechas. El robot volverá a intentar solo.");
+              return;
+            }
 
             const matchdayCache = new Map();
             const matchesToUpsert = [];
